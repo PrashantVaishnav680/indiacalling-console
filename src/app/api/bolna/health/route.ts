@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSuperAdminRole } from "@/lib/rbac";
 import { bolnaService } from "@/lib/bolna/client";
+import { getGeminiConfig } from "@/lib/gemini/prompt-assistant";
 import { connectToDatabase } from "@/lib/db";
 import { getAgents, getCalls, getSyncState } from "@/lib/store";
 import { formatErrorMessage } from "@/lib/error-formatter";
@@ -27,10 +28,17 @@ export async function GET(req: NextRequest) {
     ).length;
     const syncState = getSyncState();
 
-    const isGeminiConfigured = Boolean(
-      process.env.GEMINI_API_KEY &&
-        !process.env.GEMINI_API_KEY.includes("your_google") &&
-        process.env.GEMINI_API_KEY.length > 5
+    const geminiConfig = getGeminiConfig();
+    const isGeminiConfigured = geminiConfig.hasValidApiKey;
+    const isSarvamConfigured = Boolean(
+      process.env.SARVAM_API_KEY &&
+        process.env.SARVAM_API_KEY.trim().length > 5 &&
+        !process.env.SARVAM_API_KEY.includes("your_sarvam")
+    );
+    const isElevenLabsConfigured = Boolean(
+      process.env.ELEVENLABS_API_KEY &&
+        process.env.ELEVENLABS_API_KEY.trim().length > 5 &&
+        !process.env.ELEVENLABS_API_KEY.includes("your_elevenlabs")
     );
 
     const isEngineConfigured = bolnaService.hasValidApiKey;
@@ -45,7 +53,9 @@ export async function GET(req: NextRequest) {
       bolnaBaseUrl: bolnaService.baseUrl,
       bolnaAgentCount: engineResult.remoteAgentCount ?? localAgents.length,
       geminiConfigured: isGeminiConfigured,
-      geminiModel: process.env.GEMINI_MODEL || "gemini-1.5-flash",
+      geminiModel: geminiConfig.defaultModel,
+      sarvamConfigured: isSarvamConfigured,
+      elevenLabsConfigured: isElevenLabsConfigured,
       configuredBaseUrl: bolnaService.baseUrl,
       hasApiKey: bolnaService.hasValidApiKey,
       demoModeActive: bolnaService.isMockMode,

@@ -16,6 +16,7 @@ import Agent from "@/models/Agent";
 import Lead from "@/models/Lead";
 import UsageLedger from "@/models/UsageLedger";
 import { deductCallUsageFromWallet } from "@/lib/wallet-billing";
+import { dispatchFreePostCallFollowUp } from "@/lib/followup-service";
 import {
   getCallByBolnaId,
   upsertCallByExecutionId,
@@ -346,6 +347,35 @@ export async function POST(req: NextRequest) {
       }
 
       if (db) {
+        // Trigger free post-call WhatsApp / SMS follow-up for Hot leads or Missed calls
+        const isHotLead =
+          qualificationResult.score >= 75 || qualificationResult.status === "qualified";
+        const isMissedCall =
+          normalizedStatus === "no_answer" || normalizedStatus === "busy";
+
+        if (isHotLead || isMissedCall) {
+          const followUp = await dispatchFreePostCallFollowUp({
+            event: isHotLead ? "hot_lead" : "missed_call",
+            leadName: callRecord.leadName,
+            phone: callRecord.phoneNumber,
+            agentName: callRecord.agentName,
+            summary: qualificationResult.reason,
+          });
+          callRecord.followUpMessage = followUp.followUpMessage;
+          callRecord.waLink = followUp.waLink;
+          callRecord.smsLink = followUp.smsLink;
+          callRecord.followUpStatus = followUp.followUpStatus;
+          upsertCallByExecutionId(callRecord);
+          if (callRecord.leadId) {
+            updateLead(callRecord.leadId, {
+              followUpMessage: followUp.followUpMessage,
+              waLink: followUp.waLink,
+              smsLink: followUp.smsLink,
+              followUpStatus: followUp.followUpStatus,
+            });
+          }
+        }
+
         await Call.findOneAndUpdate(
           { bolnaExecutionId },
           {
@@ -366,6 +396,14 @@ export async function POST(req: NextRequest) {
             qualificationScore: qualificationResult.score,
             qualificationReason: qualificationResult.reason,
             lastCallId: callId,
+            ...(callRecord.followUpMessage
+              ? {
+                  followUpMessage: callRecord.followUpMessage,
+                  waLink: callRecord.waLink,
+                  smsLink: callRecord.smsLink,
+                  followUpStatus: callRecord.followUpStatus,
+                }
+              : {}),
           });
         }
 

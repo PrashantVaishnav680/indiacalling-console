@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useToast } from '@/components/ToastProvider';
 import ScheduleCallModal, { TeamMemberOption } from '@/components/ScheduleCallModal';
+import { CardSkeletonGrid } from '@/components/LoadingSpinner';
 import {
   computeEffectiveLeadScore,
   computeLeadBucket,
@@ -432,7 +433,7 @@ export default function SalesHandoffPage() {
 
       {/* Detailed Assigned Lead Cards */}
       {loading ? (
-        <div className="h-56 rounded-2xl shimmer-loading" />
+        <CardSkeletonGrid count={3} />
       ) : filteredLeads.length === 0 ? (
         <div className="rounded-2xl border border-[#E8EAF1] bg-white p-12 text-center space-y-2">
           <Users className="w-8 h-8 text-[#747B91] mx-auto" />

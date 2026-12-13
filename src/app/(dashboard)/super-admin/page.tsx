@@ -13,6 +13,7 @@ import {
   ArrowUpRight,
 } from 'lucide-react';
 import { useToast } from '@/components/ToastProvider';
+import SuperAdminAlertsBanner from '@/components/SuperAdminAlertsBanner';
 
 interface OrgRow {
   _id: string;
@@ -127,6 +128,9 @@ export default function SuperAdminControlCenterPage() {
           </Link>
         </div>
       </div>
+
+      {/* Automated Billing & Usage Limit Alerts */}
+      <SuperAdminAlertsBanner alertSummary={data?.alertSummary} />
 
       {/* Platform KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">

@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useToast } from '@/components/ToastProvider';
+import SuperAdminAlertsBanner, { OrgAlertBadges } from '@/components/SuperAdminAlertsBanner';
 
 export default function SuperAdminBillingPage() {
   const toast = useToast();
@@ -147,6 +148,9 @@ export default function SuperAdminBillingPage() {
         </div>
       </div>
 
+      {/* Automated Billing & Usage Limit Alerts */}
+      <SuperAdminAlertsBanner alertSummary={data?.alertSummary} />
+
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-2xl border border-[#E8EAF1] bg-white p-5">
@@ -273,6 +277,7 @@ export default function SuperAdminBillingPage() {
                       {row.organizationName}
                     </Link>
                     <p className="text-[11px] text-[#747B91]">{row.industry}</p>
+                    <OrgAlertBadges alerts={row.alerts} />
                   </td>
                   <td className="px-4 py-3.5">
                     <p className="font-semibold text-[#20243A]">{row.planName}</p>

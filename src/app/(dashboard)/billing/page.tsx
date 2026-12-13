@@ -17,6 +17,8 @@ import {
   X,
 } from 'lucide-react';
 import { useToast } from '@/components/ToastProvider';
+import LiveBillingMeter from '@/components/LiveBillingMeter';
+import { DashboardSkeleton } from '@/components/LoadingSpinner';
 
 const TWO_PLANS = [
   {
@@ -172,16 +174,7 @@ export default function UnifiedBillingAndWalletPage() {
   };
 
   if (loading) {
-    return (
-      <div className="space-y-6">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-28 rounded-2xl shimmer-loading" />
-          ))}
-        </div>
-        <div className="h-72 rounded-2xl shimmer-loading" />
-      </div>
-    );
+    return <DashboardSkeleton />;
   }
 
   const rate = billing?.ratePerMinuteInr || 6;
@@ -193,6 +186,9 @@ export default function UnifiedBillingAndWalletPage() {
 
   return (
     <div className="space-y-6">
+      {/* Live Billing Meter */}
+      <LiveBillingMeter billing={billing} />
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>

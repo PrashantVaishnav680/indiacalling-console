@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { formatDate, formatDuration } from "@/lib/utils";
 import { parseStructuredFields, sanitizeReadableSummary } from "@/lib/lead-formatting";
+import FollowUpQuickActions from "@/components/FollowUpQuickActions";
 import {
   computeEffectiveLeadScore,
   computeLeadBucket,
@@ -216,12 +217,27 @@ export default function LeadDetailPage({
           </div>
         </div>
 
-        <Link
-          href={`/testing?phone=${encodeURIComponent(lead.phone)}`}
-          className="px-4 py-2 bg-[#635BFF] text-white text-xs font-semibold rounded-lg hover:bg-[#5046E5] transition-colors whitespace-nowrap"
-        >
-          Call Lead with AI Agent →
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <FollowUpQuickActions
+            event={
+              heatBucket === "hot" || lead.qualificationStatus === "qualified"
+                ? "hot_lead"
+                : "missed_call"
+            }
+            leadName={lead.name}
+            phone={lead.phone}
+            summary={lead.qualificationReason}
+            waLink={lead.waLink}
+            smsLink={lead.smsLink}
+            followUpStatus={lead.followUpStatus}
+          />
+          <Link
+            href={`/testing?phone=${encodeURIComponent(lead.phone)}`}
+            className="px-4 py-2 bg-[#635BFF] text-white text-xs font-semibold rounded-lg hover:bg-[#5046E5] transition-colors whitespace-nowrap"
+          >
+            Call Lead with AI Agent →
+          </Link>
+        </div>
       </div>
 
       {/* Journey Highlights Banner: First Interested Call + Latest Status Change */}

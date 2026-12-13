@@ -16,6 +16,7 @@ import {
   Eye,
 } from 'lucide-react';
 import { useToast } from '@/components/ToastProvider';
+import SuperAdminAlertsBanner, { OrgAlertBadges } from '@/components/SuperAdminAlertsBanner';
 
 interface OrgDirectoryItem {
   _id: string;
@@ -57,6 +58,7 @@ function SuperAdminOrganizationsContent() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [industryFilter, setIndustryFilter] = useState('all');
+  const [alertSummary, setAlertSummary] = useState<any>(null);
 
   // Create Organization Modal
   const [showCreate, setShowCreate] = useState(() => searchParams?.get('create') === '1');
@@ -89,6 +91,7 @@ function SuperAdminOrganizationsContent() {
         const json = await res.json();
         setOrganizations(json.organizations || []);
         setIndustries(json.industries || []);
+        setAlertSummary(json.alertSummary || null);
       }
     } catch {
       toast.error('Network error while fetching organizations.');
@@ -165,6 +168,9 @@ function SuperAdminOrganizationsContent() {
           Create Organization
         </button>
       </div>
+
+      {/* Automated Billing & Usage Limit Alerts */}
+      <SuperAdminAlertsBanner alertSummary={alertSummary} />
 
       {/* Filter Bar (Inspired by Reference Layout, Adapted to Light Theme) */}
       <div className="rounded-2xl border border-[#E8EAF1] bg-white p-3.5 flex flex-col md:flex-row items-stretch md:items-center gap-3">
@@ -311,6 +317,7 @@ function SuperAdminOrganizationsContent() {
                           ? `Due: ₹${org.metrics.dueAmountInr.toFixed(2)}`
                           : 'All Invoices Settled'}
                       </p>
+                      <OrgAlertBadges alerts={(org as any).alerts} />
                     </td>
                     <td className="px-5 py-4 text-right">
                       <Link

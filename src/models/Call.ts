@@ -56,6 +56,10 @@ export interface ICallDoc extends Document {
   };
   extractedData?: Record<string, any>;
   callMetadata?: Record<string, any>;
+  followUpMessage?: string;
+  waLink?: string;
+  smsLink?: string;
+  followUpStatus?: "sent" | "ready_for_manual" | "failed";
   createdAt: Date;
   updatedAt: Date;
 }
@@ -152,6 +156,13 @@ const CallSchema = new Schema<ICallDoc>(
     },
     extractedData: { type: Schema.Types.Mixed, default: {} },
     callMetadata: { type: Schema.Types.Mixed, default: {} },
+    followUpMessage: { type: String },
+    waLink: { type: String },
+    smsLink: { type: String },
+    followUpStatus: {
+      type: String,
+      enum: ["sent", "ready_for_manual", "failed"],
+    },
   },
   { timestamps: true }
 );

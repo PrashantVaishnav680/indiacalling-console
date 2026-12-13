@@ -6,6 +6,7 @@ import Link from "next/link";
 import { IAgent, ICall, ICampaign, ILead } from "@/types";
 import { formatDate, formatDuration } from "@/lib/utils";
 import { LoadingState } from "@/components/LoadingSpinner";
+import FollowUpQuickActions from "@/components/FollowUpQuickActions";
 
 export default function CallHistoryPage() {
   const [calls, setCalls] = useState<ICall[]>([]);
@@ -525,12 +526,34 @@ export default function CallHistoryPage() {
                         {salesperson}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <Link
-                          href={`/calls/${call._id}`}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#EEF0FF] text-[#635BFF] hover:bg-[#635BFF] hover:text-white rounded-lg font-semibold transition-colors"
-                        >
-                          Open →
-                        </Link>
+                        <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
+                          {(call.qualificationStatus === "qualified" ||
+                            Number(call.qualificationResult?.score || 0) >= 75 ||
+                            call.status === "no_answer" ||
+                            call.status === "busy") && (
+                            <FollowUpQuickActions
+                              compact
+                              event={
+                                call.status === "no_answer" || call.status === "busy"
+                                  ? "missed_call"
+                                  : "hot_lead"
+                              }
+                              leadName={call.leadName}
+                              phone={call.phoneNumber}
+                              agentName={call.agentName}
+                              summary={call.qualificationResult?.reason}
+                              waLink={call.waLink}
+                              smsLink={call.smsLink}
+                              followUpStatus={call.followUpStatus}
+                            />
+                          )}
+                          <Link
+                            href={`/calls/${call._id}`}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#EEF0FF] text-[#635BFF] hover:bg-[#635BFF] hover:text-white rounded-lg font-semibold transition-colors"
+                          >
+                            Open →
+                          </Link>
+                        </div>
                       </td>
                     </tr>
                   );

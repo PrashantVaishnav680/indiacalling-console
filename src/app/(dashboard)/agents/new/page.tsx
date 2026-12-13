@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { Play, Square, Lock, Volume2, Loader2, X, Sparkles } from "lucide-react";
 import { IAgentExtractionField, IKnowledgeBase } from "@/types";
 import { getVisibleCuratedVoices } from "@/lib/voice-registry";
 import { LoadingSpinner, LoadingState, ButtonSpinner } from "@/components/LoadingSpinner";
@@ -248,9 +249,17 @@ export default function AgentStudioSevenTabPage() {
 
   // Search filters for long/searchable dropdowns
   const [industrySearch, setIndustrySearch] = useState("");
-  const [modelSearch, setModelSearch] = useState("");
   const [kbSearch, setKbSearch] = useState("");
   const [voiceSearch, setVoiceSearch] = useState("");
+  const [providerVoices, setProviderVoices] = useState<any[]>(() =>
+    getVisibleCuratedVoices(false)
+  );
+  const [loadingVoices, setLoadingVoices] = useState(false);
+  const [loadingVoiceId, setLoadingVoiceId] = useState<string | null>(null);
+  const [playingVoiceId, setPlayingVoiceId] = useState<string | null>(null);
+  const [voiceSampleNotice, setVoiceSampleNotice] = useState<string | null>(null);
+  const sampleAudioRef = useRef<HTMLAudioElement | null>(null);
+  const speechUtterRef = useRef<SpeechSynthesisUtterance | null>(null);
   const [integrationSearch, setIntegrationSearch] = useState("");
   const [showAdvancedWebhooks, setShowAdvancedWebhooks] = useState(false);
   const [selectedWebhookEvents, setSelectedWebhookEvents] = useState<string[]>([
@@ -508,6 +517,34 @@ export default function AgentStudioSevenTabPage() {
     }
     loadStudioResources();
   }, [isEditMode]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const provider = (formData.voiceProvider || "elevenlabs").toLowerCase();
+    setLoadingVoices(true);
+    fetch(`/api/bolna/voices?provider=${encodeURIComponent(provider)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (cancelled) return;
+        const list = Array.isArray(json?.voices)
+          ? json.voices
+          : getVisibleCuratedVoices(false).filter((v) => v.provider === provider);
+        setProviderVoices(list);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setProviderVoices(
+            getVisibleCuratedVoices(false).filter((v) => v.provider === provider)
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingVoices(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [formData.voiceProvider]);
 
   // Warn before browser tab unload if unsaved changes exist
   useEffect(() => {
@@ -1154,18 +1191,117 @@ export default function AgentStudioSevenTabPage() {
     );
   }
 
-  const isSuperAdmin = currentUser?.role === "super_admin";
+  const stopVoiceSample = () => {
+    if (sampleAudioRef.current) {
+      sampleAudioRef.current.pause();
+      sampleAudioRef.current = null;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    speechUtterRef.current = null;
+    setLoadingVoiceId(null);
+    setPlayingVoiceId(null);
+  };
 
-  // Dependent Dropdown Computations (Part 7)
-  const providerModels =
-    BOLNA_SUPPORTED_LLM_MODELS[formData.llmProvider] || ["gpt-4o-mini"];
-  // Preserve saved model selection even if custom
-  const modelsWithSaved = providerModels.includes(formData.llmModel)
-    ? providerModels
-    : [formData.llmModel, ...providerModels];
-  const filteredModels = modelsWithSaved.filter((m) =>
-    m.toLowerCase().includes(modelSearch.toLowerCase())
-  );
+  const handlePlayVoiceSample = async (
+    e: React.MouseEvent,
+    voice: { voiceId: string; name: string; gender: string; provider?: string }
+  ) => {
+    e.stopPropagation();
+    if (playingVoiceId === voice.voiceId || loadingVoiceId === voice.voiceId) {
+      stopVoiceSample();
+      return;
+    }
+    stopVoiceSample();
+    setLoadingVoiceId(voice.voiceId);
+    try {
+      const qs = new URLSearchParams({
+        voiceId: voice.voiceId,
+        provider: voice.provider || formData.voiceProvider || "elevenlabs",
+        name: voice.name,
+        gender: voice.gender,
+      });
+      const res = await fetch(`/api/bolna/voices/sample?${qs.toString()}`);
+      const contentType = res.headers.get("content-type") || "";
+      if (res.ok && contentType.includes("audio/")) {
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        sampleAudioRef.current = audio;
+        audio.onplay = () => {
+          setLoadingVoiceId(null);
+          setPlayingVoiceId(voice.voiceId);
+        };
+        audio.onended = () => {
+          URL.revokeObjectURL(url);
+          setLoadingVoiceId(null);
+          setPlayingVoiceId(null);
+        };
+        audio.onerror = () => {
+          URL.revokeObjectURL(url);
+          setLoadingVoiceId(null);
+          setPlayingVoiceId(null);
+        };
+        setLoadingVoiceId(null);
+        setPlayingVoiceId(voice.voiceId);
+        setVoiceSampleNotice(null);
+        await audio.play();
+        return;
+      }
+
+      const data = await res.json().catch(() => ({}));
+      setVoiceSampleNotice(data?.fallbackReason || null);
+      const text =
+        data?.sampleText ||
+        `Namaste! This is ${voice.name.split("-")[0].trim()} from IndiaCalling AI.`;
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        const utter = new SpeechSynthesisUtterance(text);
+        speechUtterRef.current = utter;
+        const sysVoices = window.speechSynthesis.getVoices();
+        const isMale = voice.gender === "Male";
+        const preferred =
+          sysVoices.find(
+            (sv) =>
+              sv.lang.toLowerCase().includes("in") &&
+              (isMale
+                ? /male|ravi|prabhat|hemant|aditya/i.test(sv.name)
+                : /female|heera|neerja|priya|swara/i.test(sv.name))
+          ) ||
+          sysVoices.find((sv) => sv.lang.toLowerCase().includes("en-in")) ||
+          sysVoices.find((sv) => sv.lang.toLowerCase().startsWith("en"));
+        if (preferred) utter.voice = preferred;
+        utter.lang = "en-IN";
+        utter.rate = 0.96;
+        utter.pitch = isMale ? 0.92 : 1.06;
+        utter.onstart = () => {
+          setLoadingVoiceId(null);
+          setPlayingVoiceId(voice.voiceId);
+        };
+        utter.onend = () => {
+          speechUtterRef.current = null;
+          setLoadingVoiceId(null);
+          setPlayingVoiceId(null);
+        };
+        utter.onerror = () => {
+          speechUtterRef.current = null;
+          setLoadingVoiceId(null);
+          setPlayingVoiceId(null);
+        };
+        setLoadingVoiceId(null);
+        setPlayingVoiceId(voice.voiceId);
+        window.speechSynthesis.speak(utter);
+      } else {
+        setLoadingVoiceId(null);
+        setPlayingVoiceId(null);
+      }
+    } catch {
+      setLoadingVoiceId(null);
+      setPlayingVoiceId(null);
+    }
+  };
+
+  const isSuperAdmin = currentUser?.role === "super_admin";
 
   const availableVoiceModels =
     BOLNA_VOICE_MODELS_BY_PROVIDER[formData.voiceProvider] || [
@@ -1265,9 +1401,10 @@ export default function AgentStudioSevenTabPage() {
             <button
               type="button"
               onClick={() => handleOpenGeminiModal()}
-              className="px-4 py-2.5 rounded-lg bg-[#EEF0FF] text-[#635BFF] border border-[#C7CBFF] text-xs font-bold hover:bg-[#635BFF] hover:text-white transition-colors"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#EEF0FF] text-[#635BFF] border border-[#C7CBFF] text-xs font-bold hover:bg-[#635BFF] hover:text-white transition-colors"
             >
-              ✨ AI Prompt Assistant – Gemini
+              <Sparkles className="w-3.5 h-3.5" />
+              AI Prompt Assistant – Gemini
             </button>
           </div>
         </div>
@@ -1307,9 +1444,10 @@ export default function AgentStudioSevenTabPage() {
           <button
             type="button"
             onClick={() => setError("")}
-            className="font-bold"
+            aria-label="Dismiss error"
+            className="p-1 rounded-lg hover:bg-red-100/60 transition-colors"
           >
-            ✕
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
@@ -1530,9 +1668,10 @@ export default function AgentStudioSevenTabPage() {
               <button
                 type="button"
                 onClick={() => handleOpenGeminiModal()}
-                className="px-3 py-1 rounded-lg bg-[#EEF0FF] border border-[#C7CBFF] text-[#635BFF] font-bold hover:bg-[#635BFF] hover:text-white transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#EEF0FF] border border-[#C7CBFF] text-[#635BFF] font-bold hover:bg-[#635BFF] hover:text-white transition-colors"
               >
-                ✨ AI Prompt Assistant – Gemini
+                <Sparkles className="w-3.5 h-3.5" />
+                AI Prompt Assistant – Gemini
               </button>
             </div>
             <textarea
@@ -1592,56 +1731,36 @@ export default function AgentStudioSevenTabPage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* LLM Provider Dropdown */}
-            <div>
-              <label className="block font-semibold text-[#20243A] mb-1">
-                LLM Provider
-              </label>
-              <select
-                value={formData.llmProvider}
-                onChange={(e) => {
-                  const prov = e.target.value;
-                  const defaultMod =
-                    BOLNA_SUPPORTED_LLM_MODELS[prov]?.[0] || "gpt-4o-mini";
-                  updateField({ llmProvider: prov, llmModel: defaultMod });
-                }}
-                className="w-full px-3.5 py-2.5 bg-[#F7F8FC] border border-[#E8EAF1] rounded-lg"
-              >
-                <option value="openai">OpenAI</option>
-                <option value="azure">Azure OpenAI</option>
-                <option value="anthropic">Anthropic</option>
-                <option value="groq">Groq</option>
-                <option value="deepseek">DeepSeek</option>
-              </select>
-            </div>
-
-            {/* Dynamic Searchable Model Selection */}
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="font-semibold text-[#20243A]">
-                  Model Selection ({formData.llmProvider})
-                </label>
-                <input
-                  type="text"
-                  value={modelSearch}
-                  onChange={(e) => setModelSearch(e.target.value)}
-                  placeholder="Filter models..."
-                  className="w-28 px-2 py-0.5 bg-[#F7F8FC] border border-[#E8EAF1] rounded text-[10px]"
-                />
+          {/* Locked Platform AI Stack */}
+          <div className="p-4 rounded-xl bg-[#F7F8FC] border border-[#E8EAF1] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Lock className="w-4 h-4 text-[#635BFF]" />
+                <h3 className="text-xs font-bold text-[#20243A]">
+                  Platform Intelligence Stack
+                </h3>
               </div>
-              <select
-                value={formData.llmModel}
-                onChange={(e) => updateField({ llmModel: e.target.value })}
-                disabled={!formData.llmProvider}
-                className="w-full px-3.5 py-2.5 bg-[#F7F8FC] border border-[#E8EAF1] rounded-lg disabled:opacity-50"
-              >
-                {filteredModels.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#EEF0FF] border border-[#C7CBFF] text-[10px] font-bold text-[#635BFF]">
+                Fixed Platform Standard
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="bg-white border border-[#E8EAF1] rounded-lg p-3">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#747B91]">
+                  Active LLM
+                </p>
+                <p className="text-xs font-bold text-[#20243A] mt-0.5">
+                  GPT-4o Mini (Conversational)
+                </p>
+              </div>
+              <div className="bg-white border border-[#E8EAF1] rounded-lg p-3">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#747B91]">
+                  Optimized Pipeline
+                </p>
+                <p className="text-xs font-bold text-[#20243A] mt-0.5">
+                  Bolna v2 + Deepgram Nova-2
+                </p>
+              </div>
             </div>
           </div>
 
@@ -2019,65 +2138,209 @@ export default function AgentStudioSevenTabPage() {
             />
           </div>
 
-          {/* Curated Voice Section (IndiaCalling Voice AI UI Aligned) */}
-          <div className="pt-4 border-t border-[#E8EAF1] space-y-3">
-            <div className="flex items-center justify-between">
+          {/* Voice Provider Selector & Dynamic Provider-Filtered Voices */}
+          <div className="pt-4 border-t border-[#E8EAF1] space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-bold text-[#20243A]">Voice</h3>
-                <p className="text-[11px] text-[#747B91]">
-                  Select from curated, production-tested voices with status indicators.
+                <h3 className="text-sm font-bold text-[#20243A]">
+                  Voice Provider &amp; Voice Selection
+                </h3>
+                <p className="text-[11px] text-[#747B91] mt-0.5">
+                  Choose ElevenLabs (English &amp; Hindi) or Sarvam AI (11 Indian languages), then preview and select a voice.
                 </p>
               </div>
-              <span className="text-[11px] font-semibold text-[#635BFF] bg-[#EEF0FF] px-2.5 py-0.5 rounded-full">
-                {getVisibleCuratedVoices().length} Curated Voices
+              <span className="text-[11px] font-semibold text-[#635BFF] bg-[#EEF0FF] px-2.5 py-0.5 rounded-full self-start sm:self-auto">
+                {providerVoices.length} {formData.voiceProvider === "sarvam" ? "Sarvam AI" : "ElevenLabs"} Voices
               </span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {getVisibleCuratedVoices().map((voice) => {
-                const selected = formData.voiceId === voice.voiceId;
+            {/* Voice Provider Selector placed directly above Voice Selection */}
+            {voiceSampleNotice && (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-[11px] text-amber-800">
+                <span>{voiceSampleNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setVoiceSampleNotice(null)}
+                  className="p-0.5 rounded hover:bg-amber-100"
+                  aria-label="Dismiss voice preview notice"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {[
+                {
+                  id: "elevenlabs",
+                  label: "ElevenLabs",
+                  model: "eleven_turbo_v2_5",
+                  subtitle: "Studio-grade Indian English & Hindi conversational voices",
+                },
+                {
+                  id: "sarvam",
+                  label: "Sarvam AI",
+                  model: "bulbul:v3",
+                  subtitle: "Pan-Indian multilingual voices (11 Indian languages)",
+                },
+              ].map((prov) => {
+                const isSelected = (formData.voiceProvider || "elevenlabs") === prov.id;
                 return (
                   <button
-                    key={voice.id}
+                    key={prov.id}
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      stopVoiceSample();
+                      const fallbackList = getVisibleCuratedVoices(false).filter(
+                        (v) => v.provider === prov.id
+                      );
+                      const first = fallbackList[0];
                       updateField({
-                        voiceProvider: voice.provider,
-                        voiceModel: voice.model,
-                        voiceId: voice.voiceId,
-                        voiceName: voice.name,
-                      })
-                    }
+                        voiceProvider: prov.id,
+                        voiceModel: prov.model,
+                        ...(first
+                          ? { voiceId: first.voiceId, voiceName: first.name }
+                          : {}),
+                      });
+                    }}
                     className={`text-left p-3.5 rounded-xl border transition-all ${
-                      selected
-                        ? "border-[#635BFF] bg-[#EEF0FF]/60 ring-1 ring-[#635BFF]/30"
+                      isSelected
+                        ? "border-[#635BFF] bg-[#EEF0FF]/70 ring-1 ring-[#635BFF]/30"
                         : "border-[#E8EAF1] bg-[#F7F8FC] hover:border-[#635BFF]/50 hover:bg-white"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#20243A] truncate">
-                        {voice.name}
-                      </span>
+                      <span className="text-xs font-bold text-[#20243A]">{prov.label}</span>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold flex-shrink-0 ${
-                          voice.status === "active"
-                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                            : "bg-amber-50 text-amber-700 border border-amber-200"
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          isSelected
+                            ? "bg-[#635BFF] text-white"
+                            : "bg-white border border-[#E8EAF1] text-[#747B91]"
                         }`}
                       >
-                        {voice.status === "active" ? "Active" : "In Development"}
+                        {isSelected ? "Selected" : prov.model}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#747B91] mt-1">
-                      {voice.provider} • {voice.model} • {voice.accent}
-                    </p>
-                    <p className="text-[11px] text-[#747B91] mt-1 line-clamp-2">
-                      {voice.description}
-                    </p>
+                    <p className="text-[11px] text-[#747B91] mt-1">{prov.subtitle}</p>
                   </button>
                 );
               })}
             </div>
+
+            {loadingVoices ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 animate-pulse">
+                {[1, 2, 3, 4].map((i) => (
+                  <div
+                    key={i}
+                    className="h-24 rounded-xl bg-[#F7F8FC] border border-[#E8EAF1]"
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {providerVoices
+                  .filter(
+                    (v) =>
+                      String(v.provider || "").toLowerCase() ===
+                      (formData.voiceProvider || "elevenlabs").toLowerCase()
+                  )
+                  .map((voice) => {
+                    const selected = formData.voiceId === voice.voiceId;
+                    const isLoading = loadingVoiceId === voice.voiceId;
+                    const isPlaying = playingVoiceId === voice.voiceId;
+                    return (
+                      <div
+                        key={voice.id || voice.voiceId}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() =>
+                          updateField({
+                            voiceProvider: voice.provider,
+                            voiceModel: voice.model,
+                            voiceId: voice.voiceId,
+                            voiceName: voice.name,
+                          })
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            updateField({
+                              voiceProvider: voice.provider,
+                              voiceModel: voice.model,
+                              voiceId: voice.voiceId,
+                              voiceName: voice.name,
+                            });
+                          }
+                        }}
+                        className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
+                          selected
+                            ? "border-[#635BFF] bg-[#EEF0FF]/60 ring-1 ring-[#635BFF]/30"
+                            : "border-[#E8EAF1] bg-[#F7F8FC] hover:border-[#635BFF]/50 hover:bg-white"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <Volume2
+                                className={`w-3.5 h-3.5 flex-shrink-0 ${
+                                  isPlaying
+                                    ? "text-emerald-600 animate-pulse"
+                                    : "text-[#635BFF]"
+                                }`}
+                              />
+                              <span className="text-xs font-bold text-[#20243A] truncate">
+                                {voice.name}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white border border-[#E8EAF1] text-[#20243A]">
+                                {voice.gender}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white border border-[#E8EAF1] text-[#747B91]">
+                                {voice.accent}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                Active
+                              </span>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={(e) => handlePlayVoiceSample(e, voice)}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors flex-shrink-0 ${
+                              isPlaying
+                                ? "bg-[#635BFF] text-white border-[#635BFF]"
+                                : isLoading
+                                ? "bg-[#EEF0FF] text-[#635BFF] border-[#C7CBFF]"
+                                : "bg-white text-[#20243A] border-[#E8EAF1] hover:border-[#635BFF] hover:text-[#635BFF]"
+                            }`}
+                          >
+                            {isLoading ? (
+                              <>
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                                Loading
+                              </>
+                            ) : isPlaying ? (
+                              <>
+                                <Square className="w-3 h-3 fill-current" />
+                                Stop
+                              </>
+                            ) : (
+                              <>
+                                <Play className="w-3 h-3" />
+                                Play Sample
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        <p className="text-[11px] text-[#747B91] mt-2 line-clamp-2">
+                          {voice.description}
+                        </p>
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
           </div>
 
           {/* Pronunciation Section (Word -> Pronounce As, IndiaCalling Voice AI UI Aligned) */}
@@ -2216,37 +2479,18 @@ export default function AgentStudioSevenTabPage() {
               </p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block font-semibold text-[#20243A] mb-1">
-                  Transcription Provider
-                </label>
-                <select
-                  value={formData.transcriberProvider}
-                  onChange={(e) =>
-                    updateField({ transcriberProvider: e.target.value })
-                  }
-                  className="w-full px-3.5 py-2.5 bg-[#F7F8FC] border border-[#E8EAF1] rounded-lg text-xs"
-                >
-                  <option value="deepgram">Deepgram</option>
-                  <option value="sarvam">Sarvam ASR</option>
-                  <option value="azure">Azure Speech</option>
-                </select>
-              </div>
-              <div>
-                <label className="block font-semibold text-[#20243A] mb-1">
-                  Transcription Model
-                </label>
-                <select
-                  value={formData.transcriberModel}
-                  onChange={(e) =>
-                    updateField({ transcriberModel: e.target.value })
-                  }
-                  className="w-full px-3.5 py-2.5 bg-[#F7F8FC] border border-[#E8EAF1] rounded-lg text-xs"
-                >
-                  <option value="nova-2">nova-2 (Recommended)</option>
-                  <option value="nova-3">nova-3</option>
-                  <option value="saarika:v2">saarika:v2 (Indian Languages)</option>
-                </select>
+              <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-white border border-[#E8EAF1]">
+                <div>
+                  <p className="text-[11px] font-bold text-[#20243A]">
+                    Deepgram Nova-2 (Optimized Telephony STT)
+                  </p>
+                  <p className="text-[11px] text-[#747B91]">
+                    Low-latency streaming speech recognition tuned for Indian English &amp; Hindi
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#EEF0FF] border border-[#C7CBFF] text-[10px] font-bold text-[#635BFF]">
+                  Fixed Platform Standard
+                </span>
               </div>
               <div>
                 <label className="block font-semibold text-[#20243A] mb-1">

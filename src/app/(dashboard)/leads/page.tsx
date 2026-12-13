@@ -19,6 +19,8 @@ import {
 } from 'lucide-react';
 import { useToast } from '@/components/ToastProvider';
 import ScheduleCallModal, { TeamMemberOption } from '@/components/ScheduleCallModal';
+import FollowUpQuickActions from '@/components/FollowUpQuickActions';
+import { CardSkeletonGrid, KanbanSkeleton, TableSkeleton } from '@/components/LoadingSpinner';
 import {
   computeEffectiveLeadScore,
   computeLeadBucket,
@@ -230,9 +232,9 @@ export default function LeadsPipelinePage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
           {/* Search */}
-          <div className="relative flex-1 sm:flex-none sm:w-56">
+          <div className="relative w-full sm:w-56">
             <Search className="w-3.5 h-3.5 text-[#747B91] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -258,7 +260,7 @@ export default function LeadsPipelinePage() {
           </select>
 
           {/* View Switcher: Cards Grid | Kanban Board | Data Table */}
-          <div className="inline-flex items-center rounded-xl bg-white border border-[#E8EAF1] p-1">
+          <div className="inline-flex items-center rounded-xl bg-white border border-[#E8EAF1] p-1 max-w-full overflow-x-auto">
             <button
               type="button"
               onClick={() => setViewMode('cards')}
@@ -346,11 +348,13 @@ export default function LeadsPipelinePage() {
 
       {/* Body Views */}
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-56 rounded-2xl shimmer-loading" />
-          ))}
-        </div>
+        viewMode === 'kanban' ? (
+          <KanbanSkeleton columns={4} />
+        ) : viewMode === 'table' ? (
+          <TableSkeleton columns={7} rows={5} />
+        ) : (
+          <CardSkeletonGrid count={6} />
+        )
       ) : filteredLeads.length === 0 ? (
         <div className="rounded-2xl border border-[#E8EAF1] bg-white p-12 text-center space-y-2">
           <p className="text-sm font-bold text-[#20243A]">No leads match your current filter</p>
@@ -486,6 +490,26 @@ export default function LeadsPipelinePage() {
                     <Calendar className="w-3.5 h-3.5" />
                     {lead.scheduledCall?.scheduledAt ? 'Reschedule Call' : 'Schedule Call'}
                   </button>
+                  {(bucket === 'hot' ||
+                    lead.qualificationStatus === 'qualified' ||
+                    lead.qualificationStatus === 'follow_up_required') && (
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <FollowUpQuickActions
+                        compact
+                        event={
+                          bucket === 'hot' || lead.qualificationStatus === 'qualified'
+                            ? 'hot_lead'
+                            : 'missed_call'
+                        }
+                        leadName={lead.name}
+                        phone={lead.phone}
+                        summary={lead.qualificationReason}
+                        waLink={lead.waLink}
+                        smsLink={lead.smsLink}
+                        followUpStatus={lead.followUpStatus}
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
             );
@@ -577,8 +601,8 @@ export default function LeadsPipelinePage() {
         </div>
       ) : (
         /* DATA TABLE VIEW (Fixed whitespace-nowrap badges!) */
-        <div className="rounded-2xl border border-[#E8EAF1] bg-white overflow-x-auto">
-          <table className="w-full text-xs">
+        <div className="rounded-2xl border border-[#E8EAF1] bg-white overflow-x-auto w-full">
+          <table className="w-full min-w-[780px] text-xs">
             <thead className="bg-[#F7F8FC] border-b border-[#E8EAF1]">
               <tr>
                 <th className="px-4 py-3 text-left font-semibold text-[#747B91] uppercase">Lead</th>

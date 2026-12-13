@@ -7,6 +7,7 @@ import {
   DEV_DEMO_ACCOUNTS,
 } from "@/lib/auth";
 import { connectToDatabase } from "@/lib/db";
+import { getGeminiConfig } from "@/lib/gemini/prompt-assistant";
 import Organization from "@/models/Organization";
 import User from "@/models/User";
 import Agent from "@/models/Agent";
@@ -267,14 +268,8 @@ export async function GET(
           ? "Standby (API Key Not Set)"
           : "Configuration Required",
       bolnaBaseUrl: bolnaService.baseUrl,
-      geminiConfigured: Boolean(
-        process.env.GEMINI_API_KEY &&
-          !process.env.GEMINI_API_KEY.includes("your_google")
-      ),
-      geminiStatus: Boolean(
-        process.env.GEMINI_API_KEY &&
-          !process.env.GEMINI_API_KEY.includes("your_google")
-      )
+      geminiConfigured: getGeminiConfig().hasValidApiKey,
+      geminiStatus: getGeminiConfig().hasValidApiKey
         ? "Free Tier Ready"
         : "Configuration Required",
       mongodbConnected: Boolean(db),

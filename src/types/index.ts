@@ -455,6 +455,10 @@ export interface ILead {
   lastCallScore?: number;
   doNotContact: boolean;
   notes?: string[];
+  followUpMessage?: string;
+  waLink?: string;
+  smsLink?: string;
+  followUpStatus?: "sent" | "ready_for_manual" | "failed";
   createdAt: Date | string;
   updatedAt: Date | string;
 }
@@ -528,6 +532,10 @@ export interface ICall {
   };
   extractedData?: Record<string, any>;
   callMetadata?: Record<string, any>;
+  followUpMessage?: string;
+  waLink?: string;
+  smsLink?: string;
+  followUpStatus?: "sent" | "ready_for_manual" | "failed";
   createdAt: Date | string;
   updatedAt: Date | string;
 }

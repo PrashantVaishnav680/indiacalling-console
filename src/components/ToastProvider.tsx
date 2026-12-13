@@ -101,12 +101,39 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         {toasts.map((toast) => {
           const styles =
             toast.variant === 'success'
-              ? 'border-emerald-200 bg-white text-[#20243A] shadow-lg shadow-emerald-900/5'
+              ? 'border-emerald-200/80 shadow-emerald-950/10'
               : toast.variant === 'error'
-              ? 'border-red-200 bg-white text-[#20243A] shadow-lg shadow-red-900/5'
+              ? 'border-rose-200/80 shadow-rose-950/10'
               : toast.variant === 'warning'
-              ? 'border-amber-200 bg-white text-[#20243A] shadow-lg shadow-amber-900/5'
-              : 'border-[#C7CBFF] bg-white text-[#20243A] shadow-lg shadow-indigo-900/5';
+              ? 'border-amber-200/80 shadow-amber-950/10'
+              : 'border-[#C7CBFF] shadow-indigo-950/10';
+
+          const accentBar =
+            toast.variant === 'success'
+              ? 'bg-emerald-500'
+              : toast.variant === 'error'
+              ? 'bg-rose-500'
+              : toast.variant === 'warning'
+              ? 'bg-amber-500'
+              : 'bg-[#635BFF]';
+
+          const iconWrap =
+            toast.variant === 'success'
+              ? 'bg-emerald-50 text-emerald-600 border-emerald-200/70'
+              : toast.variant === 'error'
+              ? 'bg-rose-50 text-rose-600 border-rose-200/70'
+              : toast.variant === 'warning'
+              ? 'bg-amber-50 text-amber-600 border-amber-200/70'
+              : 'bg-[#EEF0FF] text-[#635BFF] border-[#C7CBFF]/70';
+
+          const defaultTitle =
+            toast.variant === 'success'
+              ? 'Success'
+              : toast.variant === 'error'
+              ? 'Action Required'
+              : toast.variant === 'warning'
+              ? 'Heads Up'
+              : 'Notice';
 
           const Icon =
             toast.variant === 'success'
@@ -117,39 +144,36 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               ? AlertTriangle
               : Info;
 
-          const iconColor =
-            toast.variant === 'success'
-              ? 'text-emerald-600'
-              : toast.variant === 'error'
-              ? 'text-red-600'
-              : toast.variant === 'warning'
-              ? 'text-amber-600'
-              : 'text-[#635BFF]';
-
           return (
             <div
               key={toast.id}
               role="status"
-              className={`pointer-events-auto flex items-start gap-3 rounded-xl border p-3.5 animate-slide-up ${styles}`}
+              className={`pointer-events-auto relative overflow-hidden flex items-start gap-3 rounded-2xl border bg-white/95 backdrop-blur-md p-3.5 shadow-xl animate-slide-up ${styles}`}
             >
-              <Icon className={`w-5 h-5 flex-shrink-0 mt-0.5 ${iconColor}`} />
-              <div className="flex-1 min-w-0">
-                {toast.title && (
-                  <p className="text-xs font-bold text-[#20243A] mb-0.5">
-                    {toast.title}
-                  </p>
-                )}
-                <p className="text-xs text-[#747B91] leading-relaxed break-words">
+              <span
+                className={`absolute left-0 top-0 bottom-0 w-1 ${accentBar}`}
+                aria-hidden="true"
+              />
+              <div
+                className={`w-8 h-8 rounded-xl border flex items-center justify-center flex-shrink-0 mt-0.5 ml-1 ${iconWrap}`}
+              >
+                <Icon className="w-4 h-4" />
+              </div>
+              <div className="flex-1 min-w-0 pt-0.5">
+                <p className="text-xs font-bold text-[#20243A] leading-tight">
+                  {toast.title || defaultTitle}
+                </p>
+                <p className="text-[11px] text-[#747B91] leading-relaxed break-words mt-0.5">
                   {toast.message}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => dismissToast(toast.id)}
-                className="text-[#747B91] hover:text-[#20243A] p-0.5 rounded transition-colors"
+                className="text-[#747B91] hover:text-[#20243A] hover:bg-[#F7F8FC] p-1 rounded-lg transition-colors flex-shrink-0"
                 aria-label="Dismiss notification"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
           );

@@ -1,90 +1,60 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireOrganizationRole } from "@/lib/rbac";
+import { connectToDatabase } from "@/lib/db";
+import PlatformSettings from "@/models/PlatformSettings";
 import { getVisibleCuratedVoices } from "@/lib/voice-registry";
 
 /**
  * GET /api/bolna/voices
- * Returns verified voices from the user's live Bolna account (`GET /api/v1/voice-config/tts/voices`)
- * merged with our Bolna-docs-verified curated catalog as a reliable fallback.
+ * Returns only platform-curated, enabled voices strictly filtered by `?provider=`
+ * so organizations only see approved, realistic voices.
  */
 export async function GET(req: NextRequest) {
   const rbac = requireOrganizationRole(req);
   if (!rbac.ok) return rbac.response;
 
-  const curated = getVisibleCuratedVoices(false);
-  const apiKey = (process.env.BOLNA_API_KEY || "").trim();
-  const baseUrl = (process.env.BOLNA_BASE_URL || "https://api.bolna.ai")
-    .trim()
-    .replace(/\/$/, "");
+  const { searchParams } = new URL(req.url);
+  const providerFilter = (searchParams.get("provider") || "").trim().toLowerCase();
 
-  if (!apiKey) {
-    return NextResponse.json({
-      source: "curated",
-      voices: curated,
-    });
-  }
+  let voices = getVisibleCuratedVoices(false).map((v) => ({
+    ...v,
+    enabled: true,
+  }));
+  let source = "curated";
 
-  try {
-    const { searchParams } = new URL(req.url);
-    const provider = searchParams.get("provider") || "";
-    const model = searchParams.get("model") || "";
-
-    const qs = new URLSearchParams();
-    if (provider) qs.set("provider", provider);
-    if (model) qs.set("model", model);
-
-    const url = `${baseUrl}/api/v1/voice-config/tts/voices${qs.toString() ? `?${qs.toString()}` : ""}`;
-    const res = await fetch(url, {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      cache: "no-store",
-    });
-
-    if (!res.ok) {
-      return NextResponse.json({
-        source: "curated_fallback",
-        voices: curated,
-      });
+  const db = await connectToDatabase();
+  if (db) {
+    const settings = (await PlatformSettings.findOne({
+      key: "global_platform_settings",
+    }).lean()) as any;
+    if (Array.isArray(settings?.curatedVoices) && settings.curatedVoices.length > 0) {
+      voices = settings.curatedVoices
+        .filter((v: any) => v && v.enabled !== false)
+        .map((v: any) => ({
+          id: String(v.id || `voice_${v.voiceId}`),
+          voiceId: String(v.voiceId),
+          name: String(v.name),
+          provider: String(v.provider || "elevenlabs").toLowerCase(),
+          model: String(v.model || (v.provider === "sarvam" ? "bulbul:v3" : "eleven_turbo_v2_5")),
+          gender: v.gender === "Male" ? "Male" : "Female",
+          accent: String(v.accent || "Indian English & Hindi"),
+          languages: Array.isArray(v.languages) && v.languages.length > 0 ? v.languages : ["English + Hindi"],
+          description: String(v.description || ""),
+          status: "active" as const,
+          visible: true,
+          enabled: true,
+        }));
+      source = "platform_allowlist";
     }
-
-    const raw = await res.json();
-    const list: any[] = Array.isArray(raw)
-      ? raw
-      : Array.isArray(raw?.data)
-      ? raw.data
-      : Array.isArray(raw?.voices)
-      ? raw.voices
-      : [];
-
-    const liveVoices = list
-      .filter((v) => v && (v.voice_id || v.id) && (v.name || v.voice))
-      .slice(0, 40)
-      .map((v, idx) => ({
-        id: `bolna_live_${v.voice_id || v.id}_${idx}`,
-        voiceId: String(v.voice_id || v.id),
-        name: String(v.name || v.voice),
-        provider: String(v.provider || provider || "elevenlabs").toLowerCase(),
-        model: String(v.model || model || (String(v.provider || "").toLowerCase() === "sarvam" ? "bulbul:v3" : "eleven_turbo_v2_5")),
-        gender: String(v.gender || "Female"),
-        accent: String(v.accent || "Verified Bolna Voice"),
-        languages: Array.isArray(v.languages) ? v.languages : ["English + Hindi"],
-        description: String(v.description || "Live voice synced directly from your Bolna account."),
-        status: "active" as const,
-        visible: true,
-      }));
-
-    return NextResponse.json({
-      source: liveVoices.length > 0 ? "bolna_live" : "curated_fallback",
-      voices: liveVoices.length > 0 ? liveVoices : curated,
-      curatedFallback: curated,
-    });
-  } catch {
-    return NextResponse.json({
-      source: "curated_fallback",
-      voices: curated,
-    });
   }
+
+  const filtered = providerFilter
+    ? voices.filter((v) => v.provider.toLowerCase() === providerFilter)
+    : voices;
+
+  return NextResponse.json({
+    source,
+    provider: providerFilter || "all",
+    voices: filtered,
+  });
 }

@@ -5,6 +5,7 @@ import { requireOrganizationRole } from "@/lib/rbac";
 import { connectToDatabase } from "@/lib/db";
 import Lead from "@/models/Lead";
 import { getLeadById, updateLead } from "@/lib/store";
+import { dispatchFreePostCallFollowUp } from "@/lib/followup-service";
 
 /**
  * POST /api/leads/[id]/outcome
@@ -82,13 +83,27 @@ export async function POST(
       ? [...(Array.isArray(existing.notes) ? existing.notes : []), `[${outcome}] ${reason}`]
       : existing.notes || [];
 
-    const updates = {
+    const updates: Record<string, any> = {
       qualificationStatus: nextStatus,
       interestLevel: nextInterest,
       interactionTimeline: nextTimeline,
       notes: nextNotes,
       updatedAt: new Date(),
     };
+
+    if (nextInterest === "high" || nextStatus === "qualified") {
+      const followUp = await dispatchFreePostCallFollowUp({
+        event: "hot_lead",
+        leadName: existing.name,
+        phone: existing.phone,
+        agentName: existing.assignedSalespersonName || "IndiaCalling Team",
+        summary: reason || existing.qualificationReason || outcome,
+      });
+      updates.followUpMessage = followUp.followUpMessage;
+      updates.waLink = followUp.waLink;
+      updates.smsLink = followUp.smsLink;
+      updates.followUpStatus = followUp.followUpStatus;
+    }
 
     if (db && mongoose.Types.ObjectId.isValid(id)) {
       await Lead.findByIdAndUpdate(id, { $set: updates });

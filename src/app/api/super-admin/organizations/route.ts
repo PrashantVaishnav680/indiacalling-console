@@ -6,6 +6,10 @@ import {
   requireSuperAdminRole,
   sanitizeOrganizationForSuperAdmin,
 } from "@/lib/rbac";
+import {
+  computeOrgBillingUsageAlerts,
+  summarizePlatformAlerts,
+} from "@/lib/super-admin-alerts";
 import { connectToDatabase } from "@/lib/db";
 import Organization from "@/models/Organization";
 import User from "@/models/User";
@@ -79,7 +83,7 @@ export async function GET(req: NextRequest) {
     const unbilledInr = Number((org.billing?.unbilledInr ?? spendInr).toFixed(2));
     const dueInr = Number((org.billing?.dueInr ?? 0).toFixed(2));
 
-    return sanitizeOrganizationForSuperAdmin(org, {
+    const sanitized = sanitizeOrganizationForSuperAdmin(org, {
       agentCount: orgAgents.length,
       activeAgentCount: orgActiveAgents,
       campaignCount: orgCampaigns.length,
@@ -90,7 +94,23 @@ export async function GET(req: NextRequest) {
       dueAmountInr: dueInr,
       teamMemberCount: Math.max(orgUsers.length, 1),
     });
+
+    const alerts = computeOrgBillingUsageAlerts({
+      balanceInr: Number(org.billing?.balanceInr ?? 2500),
+      dueInr,
+      totalCalls: orgCalls.length,
+      monthlyCallLimit: Number(org.limits?.monthlyCallLimit ?? 10000),
+      agentCount: orgAgents.length,
+      maxAgents: Number(org.limits?.maxAgents ?? 25),
+    });
+
+    return {
+      ...sanitized,
+      alerts,
+    };
   });
+
+  const alertSummary = summarizePlatformAlerts(directory);
 
   if (statusFilter !== "all") {
     directory = directory.filter((o) => o.status === statusFilter);
@@ -118,6 +138,7 @@ export async function GET(req: NextRequest) {
     privacyMode: "zero_pii_enforced",
     organizations: directory,
     industries,
+    alertSummary,
   });
 }
 

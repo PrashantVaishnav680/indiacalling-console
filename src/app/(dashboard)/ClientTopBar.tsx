@@ -62,6 +62,7 @@ export interface TopBarNotificationItem {
 }
 
 interface TopBarProps {
+  isScrolled?: boolean;
   onOpenMobileMenu?: () => void;
   onOpenEditProfile?: () => void;
   onExitImpersonation?: () => void;
@@ -88,6 +89,7 @@ interface TopBarProps {
 }
 
 export default function ClientTopBar({
+  isScrolled = false,
   onOpenMobileMenu,
   onOpenEditProfile,
   onExitImpersonation,
@@ -132,7 +134,13 @@ export default function ClientTopBar({
   }, []);
 
   return (
-    <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-xs border-b border-[#E8EAF1] flex items-center justify-between px-3 sm:px-6 flex-shrink-0 gap-2 sm:gap-3">
+    <header
+      className={`sticky top-0 z-30 border-b border-[#E8EAF1] flex items-center justify-between px-3 sm:px-6 flex-shrink-0 gap-2 sm:gap-3 transition-all duration-200 ${
+        isScrolled
+          ? 'h-14 bg-white/98 backdrop-blur-md shadow-xs'
+          : 'h-16 bg-white/95 backdrop-blur-xs'
+      }`}
+    >
       {/* Left: Mobile Drawer Toggle + Page Title */}
       <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
         {onOpenMobileMenu && (

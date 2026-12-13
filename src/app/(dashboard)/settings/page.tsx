@@ -1283,6 +1283,24 @@ export default function SettingsPage() {
             </div>
           </div>
 
+          {/* Free Post-Call WhatsApp & SMS Follow-Up Preview */}
+          <div className="border-t border-[#E8EAF1] pt-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-semibold text-xs text-[#20243A] uppercase tracking-wider">
+                Post-Call WhatsApp &amp; SMS Follow-Up (Free Automation)
+              </h3>
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                Active on Hot Leads &amp; Missed Calls
+              </span>
+            </div>
+            <p className="text-[11px] text-[#747B91]">
+              Automatically drafts a personalized WhatsApp (<code className="text-[#20243A]">wa.me</code>) and SMS follow-up with your booking link (<code className="text-[#20243A]">FOLLOWUP_BOOKING_URL</code>) whenever an AI call qualifies a Hot Lead or goes unanswered. Optional <code className="text-[#20243A]">WHATSAPP_CLOUD_TOKEN</code> or <code className="text-[#20243A]">FOLLOWUP_WEBHOOK_URL</code> in <code className="text-[#20243A]">.env</code> enables background auto-send.
+            </p>
+            <div className="rounded-xl bg-[#F7F8FC] border border-[#E8EAF1] p-3 text-[11px] text-[#20243A] font-mono leading-relaxed">
+              Hi &lt;Lead Name&gt;, thank you for speaking with &lt;AI Agent&gt;! Summary: &lt;AI Qualification Summary&gt;. Book a convenient callback slot here: &lt;FOLLOWUP_BOOKING_URL&gt;
+            </div>
+          </div>
+
           <div className="flex justify-end pt-2">
             <button
               type="submit"

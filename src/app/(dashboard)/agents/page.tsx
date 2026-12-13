@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { IAgent } from "@/types";
 import { formatDate } from "@/lib/utils";
-import { LoadingState } from "@/components/LoadingSpinner";
+import { CardSkeletonGrid } from "@/components/LoadingSpinner";
 
 function SyncBadge({
   status,
@@ -106,32 +106,30 @@ export default function AgentsPage() {
 
   useEffect(() => {
     fetchAgents();
-  }, []);
 
-  const handleSyncWithBolna = async () => {
-    setSyncingBolna(true);
-    setSyncBanner(null);
+    // Auto-sync silently on page entry (throttled to once per 2 minutes)
+    const now = Date.now();
+    let shouldSync = true;
     try {
-      const res = await fetch("/api/bolna/sync", {
+      const last = Number(window.sessionStorage.getItem("ic_auto_sync_agents_ts") || "0");
+      if (now - last < 120_000) shouldSync = false;
+      else window.sessionStorage.setItem("ic_auto_sync_agents_ts", String(now));
+    } catch {
+      // ignore storage errors
+    }
+
+    if (shouldSync) {
+      setSyncingBolna(true);
+      fetch("/api/bolna/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ syncAgents: true, syncCalls: true }),
-      });
-      const data = await res.json();
-      await fetchAgents();
-      setSyncBanner({
-        type: data.success ? "success" : "warning",
-        text: data.message || "Synchronized with IndiaCalling Voice AI.",
-      });
-    } catch (err: any) {
-      setSyncBanner({
-        type: "error",
-        text: err?.message || "Failed to synchronize with IndiaCalling Voice AI.",
-      });
-    } finally {
-      setSyncingBolna(false);
+      })
+        .then((res) => (res.ok ? fetchAgents() : null))
+        .catch(() => {})
+        .finally(() => setSyncingBolna(false));
     }
-  };
+  }, []);
 
   const handleRetryAgentSync = async (agentId: string) => {
     setRetryingAgentId(agentId);
@@ -205,15 +203,12 @@ export default function AgentsPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={handleSyncWithBolna}
-            disabled={syncingBolna}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-white border border-[#E8EAF1] text-[#20243A] hover:border-[#635BFF] hover:text-[#635BFF] text-xs font-semibold transition-colors shadow-xs disabled:opacity-50"
-          >
-            {syncingBolna ? "Syncing with Voice AI Engine..." : "Sync Now with Voice AI Engine"}
-          </button>
-
+          {syncingBolna && (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#EEF0FF] border border-[#C7CBFF] text-[11px] font-semibold text-[#635BFF]">
+              <span className="w-2 h-2 rounded-full bg-[#635BFF] animate-pulse" />
+              Auto-syncing...
+            </span>
+          )}
           <Link
             href="/agents/new"
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#635BFF] text-white text-xs font-semibold hover:bg-[#5046E5] transition-colors shadow-sm"
@@ -275,10 +270,7 @@ export default function AgentsPage() {
 
       {/* Agents Grid */}
       {loading ? (
-        <LoadingState
-          title="Loading AI Voice Agents..."
-          subtitle="Fetching agent configurations, live IndiaCalling Voice AI sync status, and performance counters"
-        />
+        <CardSkeletonGrid count={6} />
       ) : filteredAgents.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredAgents.map((agent) => {

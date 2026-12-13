@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { X } from 'lucide-react';
 import ClientSidebar from './ClientSidebar';
 import ClientTopBar, { TopBarNotificationItem } from './ClientTopBar';
 
@@ -45,6 +46,7 @@ export default function DashboardShell({
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [profileNameInput, setProfileNameInput] = useState(initialUser?.name || '');
   const [savingProfile, setSavingProfile] = useState(false);
@@ -319,6 +321,7 @@ export default function DashboardShell({
           </div>
         )}
         <ClientTopBar
+          isScrolled={isScrolled}
           onOpenMobileMenu={() => setMobileOpen(true)}
           onOpenEditProfile={openEditProfile}
           onExitImpersonation={user?.impersonatedBy ? handleExitImpersonation : undefined}
@@ -331,15 +334,21 @@ export default function DashboardShell({
           onMarkNotificationRead={markNotificationRead}
           onMarkAllNotificationsRead={markAllNotificationsRead}
         />
-        <main className="flex-1 overflow-y-auto overscroll-y-contain p-4 sm:p-6">
-          <div className="max-w-[1440px] mx-auto w-full">{children}</div>
+        <main
+          onScroll={(e) => {
+            const top = e.currentTarget.scrollTop;
+            setIsScrolled(top > 12);
+          }}
+          className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain p-3 sm:p-6"
+        >
+          <div className="max-w-[1440px] mx-auto w-full min-w-0">{children}</div>
         </main>
       </div>
 
       {/* Global Edit Profile Name Modal */}
       {editProfileOpen && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#20243A]/45 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl border border-[#E8EAF1] shadow-2xl w-full max-w-md p-6 space-y-4">
+          <div className="bg-white rounded-2xl border border-[#E8EAF1] shadow-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-base font-bold text-[#20243A]">Edit Display Name</h2>
@@ -353,7 +362,7 @@ export default function DashboardShell({
                 className="p-1.5 rounded-lg text-[#747B91] hover:bg-[#F7F8FC] hover:text-[#20243A]"
                 aria-label="Close modal"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
             <form onSubmit={handleSaveProfileName} className="space-y-4">

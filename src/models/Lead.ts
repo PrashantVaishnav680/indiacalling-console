@@ -52,6 +52,10 @@ export interface ILeadDoc extends Document {
   scheduledCall?: IScheduledCall;
   doNotContact: boolean;
   notes?: string[];
+  followUpMessage?: string;
+  waLink?: string;
+  smsLink?: string;
+  followUpStatus?: "sent" | "ready_for_manual" | "failed";
   interactionTimeline?: Array<{
     id: string;
     actorType: "ai" | "salesperson";
@@ -134,6 +138,13 @@ const LeadSchema = new Schema<ILeadDoc>(
     scheduledCall: { type: ScheduledCallSchema, default: undefined },
     doNotContact: { type: Boolean, default: false },
     notes: [{ type: String }],
+    followUpMessage: { type: String },
+    waLink: { type: String },
+    smsLink: { type: String },
+    followUpStatus: {
+      type: String,
+      enum: ["sent", "ready_for_manual", "failed"],
+    },
     interactionTimeline: [
       {
         id: { type: String },

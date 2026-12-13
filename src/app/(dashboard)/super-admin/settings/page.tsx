@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Settings, ShieldCheck, Save } from 'lucide-react';
 import { useToast } from '@/components/ToastProvider';
+import CuratedVoiceCatalogManager from '@/components/CuratedVoiceCatalogManager';
 
 export default function SuperAdminPlatformSettingsPage() {
   const toast = useToast();
@@ -266,6 +267,9 @@ export default function SuperAdminPlatformSettingsPage() {
           </div>
         </form>
       )}
+
+      {/* Super Admin Curated Voice Catalog Manager */}
+      <CuratedVoiceCatalogManager />
     </div>
   );
 }

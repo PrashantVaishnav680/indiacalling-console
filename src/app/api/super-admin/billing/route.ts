@@ -8,6 +8,10 @@ import Call from "@/models/Call";
 import AuditLog from "@/models/AuditLog";
 import { getOrganizations, getCalls } from "@/lib/store";
 import { calculateBillingWithGst } from "@/lib/call-scheduling";
+import {
+  computeOrgBillingUsageAlerts,
+  summarizePlatformAlerts,
+} from "@/lib/super-admin-alerts";
 
 /**
  * GET /api/super-admin/billing
@@ -103,8 +107,22 @@ export async function GET(req: NextRequest) {
       dueInr: gst.outstandingInr,
       balanceInr,
       billingStatus: gst.outstandingInr > 0 ? "due" : "settled",
+      alerts: computeOrgBillingUsageAlerts({
+        balanceInr,
+        dueInr: gst.outstandingInr,
+        totalCalls: orgCalls.length,
+        monthlyCallLimit: Number(org.limits?.monthlyCallLimit ?? 10000),
+      }),
     };
   });
+
+  const alertSummary = summarizePlatformAlerts(
+    organizationBilling.map((o) => ({
+      _id: o.organizationId,
+      name: o.organizationName,
+      alerts: o.alerts,
+    }))
+  );
 
   return NextResponse.json({
     privacyMode: "zero_pii_enforced",
@@ -121,6 +139,7 @@ export async function GET(req: NextRequest) {
     },
     recentTopUps: recentTopUps.sort((a, b) => new Date(b.issuedAt || 0).getTime() - new Date(a.issuedAt || 0).getTime()).slice(0, 25),
     pendingTopUps,
+    alertSummary,
     organizationBilling,
   });
 }

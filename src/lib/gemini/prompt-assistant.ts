@@ -187,6 +187,7 @@ export function getGeminiConfig() {
     apiKey &&
       apiKey.length > 12 &&
       !apiKey.includes("your_google_ai_studio_api_key") &&
+      !apiKey.includes("your_gemini_api_key_here") &&
       !apiKey.includes("placeholder")
   );
 

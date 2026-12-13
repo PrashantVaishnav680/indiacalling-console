@@ -20,6 +20,8 @@ import {
 } from 'lucide-react';
 import { useToast } from '@/components/ToastProvider';
 import OverviewAnalyticsSection from '@/components/OverviewAnalyticsSection';
+import LiveBillingMeter from '@/components/LiveBillingMeter';
+import { DashboardSkeleton } from '@/components/LoadingSpinner';
 
 const DEPARTMENTS = ['Sales', 'Support', 'Operations', 'Admin', 'Engineering'];
 
@@ -272,20 +274,7 @@ export default function OrganizationOverviewPage() {
   };
 
   if (loading) {
-    return (
-      <div className="space-y-6">
-        <div className="h-32 rounded-2xl shimmer-loading" />
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-28 rounded-2xl shimmer-loading" />
-          ))}
-        </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="h-64 rounded-2xl shimmer-loading" />
-          <div className="h-64 rounded-2xl shimmer-loading" />
-        </div>
-      </div>
-    );
+    return <DashboardSkeleton />;
   }
 
   const activeAgents = agents.filter((a) => a.status === 'active');
@@ -337,6 +326,9 @@ export default function OrganizationOverviewPage() {
           </Link>
         </div>
       </div>
+
+      {/* Live Billing Meter */}
+      <LiveBillingMeter billing={billing} compact />
 
       {/* 4 Primary KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">

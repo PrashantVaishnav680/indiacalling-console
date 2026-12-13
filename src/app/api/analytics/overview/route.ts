@@ -22,6 +22,7 @@ import Campaign from "@/models/Campaign";
 import Lead from "@/models/Lead";
 import Call from "@/models/Call";
 import { bolnaService } from "@/lib/bolna/client";
+import { getGeminiConfig } from "@/lib/gemini/prompt-assistant";
 import { formatDuration } from "@/lib/utils";
 import { computeAgentMetrics } from "@/lib/analytics-counters";
 
@@ -335,10 +336,7 @@ export async function GET(req: NextRequest) {
         integrationHealth: {
           bolnaConnected: !bolnaService.isMockMode,
           bolnaBaseUrl: bolnaService.baseUrl,
-          geminiConfigured: Boolean(
-            process.env.GEMINI_API_KEY &&
-              !process.env.GEMINI_API_KEY.includes("your_google")
-          ),
+          geminiConfigured: getGeminiConfig().hasValidApiKey,
           mongodbConnected: Boolean(db),
         },
       }

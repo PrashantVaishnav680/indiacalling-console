@@ -17,6 +17,10 @@ import {
 } from "@/lib/store";
 import { bolnaService } from "@/lib/bolna/client";
 import { calculateBillingWithGst } from "@/lib/call-scheduling";
+import {
+  computeOrgBillingUsageAlerts,
+  summarizePlatformAlerts,
+} from "@/lib/super-admin-alerts";
 
 interface TelephonyTrendRow {
   period: string;
@@ -220,6 +224,16 @@ export async function GET(req: NextRequest) {
       teamMemberCount: Math.max(orgUsers.length, 1),
     });
 
+    const walletBalanceInr = Number((org.billing?.balanceInr ?? 2500).toFixed(2));
+    const alerts = computeOrgBillingUsageAlerts({
+      balanceInr: walletBalanceInr,
+      dueInr: gstCalc.outstandingInr,
+      totalCalls: orgCalls.length,
+      monthlyCallLimit: Number(org.limits?.monthlyCallLimit ?? 10000),
+      agentCount: orgAgents.length,
+      maxAgents: Number(org.limits?.maxAgents ?? 25),
+    });
+
     return {
       ...baseSanitized,
       callsDispatched: orgCalls.length,
@@ -230,10 +244,13 @@ export async function GET(req: NextRequest) {
       gstInr: gstCalc.gstInr,
       totalWithGstInr: gstCalc.totalWithGstInr,
       outstandingInr: gstCalc.outstandingInr,
-      walletBalanceInr: Number((org.billing?.balanceInr ?? 2500).toFixed(2)),
+      walletBalanceInr,
       planName: org.billing?.planName || "Growth Pay-As-You-Go",
+      alerts,
     };
   });
+
+  const alertSummary = summarizePlatformAlerts(sanitizedOrgs);
 
   const activeOrganizations = sanitizedOrgs.filter(
     (o) => o.status === "active"
@@ -270,6 +287,7 @@ export async function GET(req: NextRequest) {
       zeroPiiActive: true,
     },
     telephonyTrends,
+    alertSummary,
     recentOrganizations: sanitizedOrgs,
   });
 }

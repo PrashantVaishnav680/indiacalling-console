@@ -13,6 +13,11 @@ export { normalizeUserRole, getRoleDisplayLabel };
 const JWT_SECRET =
   process.env.JWT_SECRET ||
   "development_jwt_secret_key_change_in_production_32chars";
+if (!process.env.JWT_SECRET && process.env.NODE_ENV === "production") {
+  console.warn(
+    "[auth] JWT_SECRET is not set in production; falling back to development secret."
+  );
+}
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "7d";
 export const AUTH_COOKIE_NAME = "indiacalling_session";
 
